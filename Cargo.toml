@@ -1,0 +1,24 @@
+[package]
+name = "eme2"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.87"
+license = "MIT OR Apache-2.0"
+description = "EME2 (ECB-Mask-ECB) wide-block cipher mode of operation"
+keywords = ["crypto", "block-mode", "wide-block", "ciphers", "eme2"]
+categories = ["cryptography", "no-std"]
+
+[dependencies]
+cipher = "0.5.2"
+zeroize = { version = "1.8", optional = true, features = ["derive", "alloc"] }
+
+[dev-dependencies]
+cipher = { version = "0.5.2", features = ["dev"] }
+hex-literal = "1"
+aes = "0.9"
+serpent = "0.6"
+threefish = "0.6"
+
+[features]
+zeroize = ["cipher/zeroize", "dep:zeroize"]
+default = ["zeroize"]
