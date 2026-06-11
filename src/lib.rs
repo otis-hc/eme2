@@ -11,6 +11,14 @@
 //! It is highly recommended to use EME2 in combination with a strong MAC 
 //! (like BLAKE3) to provide robust authenticated encryption.
 //!
+//! # Migrating from Stream Ciphers (e.g., CTR Mode)
+//! 
+//! Because `eme2` strictly implements RustCrypto's `KeyIvInit` traits, instantiating the cipher 
+//! is a 1:1 drop-in replacement for stream ciphers like `ctr`. However, **execution differs**:
+//! 
+//! *   **Stream Ciphers (CTR):** Encryption and decryption are mathematically identical, so they use the `StreamCipher` trait and expose `.apply_keystream(&mut data)`.
+//! *   **Wide-Block Ciphers (EME2):** Encryption and decryption are asymmetric. Thus, EME2 does not implement `StreamCipher` and instead exposes explicit `.encrypt(&mut data)` and `.decrypt(&mut data)` methods.
+//!
 //! # Example
 //! ```
 //! use aes::cipher::KeyIvInit;

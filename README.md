@@ -24,6 +24,29 @@ The implementation is extensively tested against standard 128-bit block ciphers 
 *   `aes-256`
 *   `serpent`
 
+## Migrating from Stream Ciphers (e.g., CTR Mode)
+
+Because `eme2` strictly implements RustCrypto's `KeyIvInit` traits, instantiating the cipher is a 1:1 drop-in replacement for stream ciphers like `ctr`:
+
+```rust
+// CTR Mode Initialization
+let cipher = Ctr128BE::<Aes128>::new(&key.into(), &nonce.into());
+
+// EME2 Mode Initialization
+let cipher = Eme2::<Aes128>::new(&key.into(), &tweak.into());
+```
+
+However, **execution differs**. Stream ciphers use the `StreamCipher` trait because their encryption and decryption processes are mathematically identical (XORing a keystream). EME2 is a **Wide-Block Cipher**, meaning its encryption and decryption passes are mathematically asymmetric. Therefore, it does not implement `StreamCipher` and instead exposes explicit `.encrypt()` and `.decrypt()` methods:
+
+```rust
+// Stream Ciphers (CTR)
+cipher.apply_keystream(&mut data); // Handles both encryption and decryption
+
+// Wide-Block Ciphers (EME2)
+cipher.encrypt(&mut data).unwrap();
+cipher.decrypt(&mut data).unwrap();
+```
+
 ## ⚠️ Security Warning: Hazmat!
 
 This crate does not ensure ciphertexts are authentic! Thus ciphertext integrity is not verified, which can lead to serious vulnerabilities. It is highly recommended to use EME2 in combination with a strong MAC (like BLAKE3) to provide robust authenticated encryption.
