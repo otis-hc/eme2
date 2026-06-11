@@ -1,5 +1,6 @@
 # eme2
 
+[![Docs][docs-image]][docs-link]
 ![Apache2/MIT licensed][license-image]
 ![Rust Version][rustc-image]
 
@@ -68,6 +69,8 @@ dual licensed as above, without any additional terms or conditions.
 
 [//]: # (badges)
 
+[docs-image]: https://docs.rs/eme2/badge.svg
+[docs-link]: https://docs.rs/eme2/
 [license-image]: https://img.shields.io/badge/license-Apache2.0/MIT-blue.svg
 [rustc-image]: https://img.shields.io/badge/rustc-1.87+-blue.svg
 

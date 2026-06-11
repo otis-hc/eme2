@@ -1,5 +1,7 @@
 //! Generic implementation of [EME2 mode][1] for block ciphers.
 //!
+//! [![Docs](https://docs.rs/eme2/badge.svg)](https://docs.rs/eme2/)
+//!
 //! Mode functionality is accessed using traits from re-exported [`cipher`] crate.
 //! EME2 (ECB-Mask-ECB) is a wide-block cipher mode of operation that acts as a 
 //! Strong Pseudorandom Permutation (SPRP).
