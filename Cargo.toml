@@ -5,6 +5,9 @@ edition = "2024"
 rust-version = "1.87"
 license = "MIT OR Apache-2.0"
 description = "EME2 (ECB-Mask-ECB) wide-block cipher mode of operation"
+repository = "https://tee-git.com/hacer-bark/eme2"
+homepage = "https://tee-git.com/hacer-bark/eme2"
+documentation = "https://docs.rs/eme2"
 keywords = ["crypto", "block-mode", "wide-block", "ciphers", "eme2"]
 categories = ["cryptography", "no-std"]
 
