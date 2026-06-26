@@ -40,16 +40,31 @@ fn xor_into(out: &mut [u8; BLOCK_SIZE], b: &[u8; BLOCK_SIZE]) {
     }
 }
 
+// [PERFORMANCE FIX]: 64-bit Limb GF(2^128) Arithmetic
 #[inline]
 fn mult_by_two(val: &[u8; BLOCK_SIZE]) -> [u8; BLOCK_SIZE] {
     let mut res = [0u8; BLOCK_SIZE];
-    let carry_out = val[15] >> 7;
-    let mut carry = 0;
-    for i in 0..BLOCK_SIZE {
-        res[i] = (val[i] << 1) | carry;
-        carry = val[i] >> 7;
+    
+    // Load as two little-endian 64-bit limbs
+    let mut v0 = u64::from_le_bytes(val[0..8].try_into().unwrap());
+    let mut v1 = u64::from_le_bytes(val[8..16].try_into().unwrap());
+    
+    // Check if the most significant bit is set before shifting
+    let carry_out = (v1 >> 63) as u8;
+    
+    // Shift left by 1, carrying the overflow from v0 into v1
+    v1 = (v1 << 1) | (v0 >> 63);
+    v0 <<= 1;
+    
+    // Store back into bytes
+    res[0..8].copy_from_slice(&v0.to_le_bytes());
+    res[8..16].copy_from_slice(&v1.to_le_bytes());
+    
+    // Apply polynomial mask (x^128 + x^7 + x^2 + x + 1 = 0x87) if carry_out was 1
+    if carry_out != 0 {
+        res[0] ^= 0x87;
     }
-    res[0] ^= 0u8.wrapping_sub(carry_out) & 0x87;
+    
     res
 }
 
@@ -153,7 +168,7 @@ where
             return Err(Error::DataTooShort);
         }
 
-        let tweak_slice: &[u8; 16] = self.tweak.as_slice().try_into().unwrap();
+        let tweak_slice: &[u8; 16] = self.tweak.as_slice().try_into().expect("slice bounds are mathematically guaranteed to match block size");
         let m = len.div_ceil(BLOCK_SIZE);
         let last_full = if len.is_multiple_of(BLOCK_SIZE) { m } else { m - 1 };
 
@@ -199,9 +214,10 @@ where
         let mut mc_1;
         let mut ccc_m = [0u8; BLOCK_SIZE];
         let mut c_m = [0u8; BLOCK_SIZE];
+        let mut mm = [0u8; BLOCK_SIZE];
         
         if last_full < m {
-            let mut mm = mp_1;
+            mm.copy_from_slice(&mp_1);
             encrypt_block(&self.cipher, &mut mm);
             mc_1 = mm;
             encrypt_block(&self.cipher, &mut mc_1);
@@ -229,7 +245,8 @@ where
             ppp_i.copy_from_slice(&data[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE]);
             let mut ccc_i = [0u8; BLOCK_SIZE];
             
-            let k = i % 128;
+            // [PERFORMANCE FIX]: Bitwise AND for clock cycle efficiency
+            let k = i & 127;
             if k == 0 {
                 let mut mp_j = [0u8; BLOCK_SIZE];
                 xor_blocks(&mut mp_j, &ppp_i, &m_1);
@@ -238,6 +255,13 @@ where
                 xor_blocks(&mut current_m_j, &mp_j, &mc_j);
                 xor_blocks(&mut ccc_i, &mc_j, &m_1);
                 current_m_k = current_m_j;
+
+                // [SECURITY FIX]: Clean up the internal key refresh state
+                #[cfg(feature = "zeroize")]
+                {
+                    mp_j.zeroize();
+                    mc_j.zeroize();
+                }
             } else {
                 current_m_k = mult_by_two(&current_m_k);
                 xor_blocks(&mut ccc_i, &ppp_i, &current_m_k);
@@ -293,6 +317,7 @@ where
             current_m_k.zeroize();
             sc.zeroize();
             ccc_0.zeroize();
+            mm.zeroize(); // [SECURITY FIX]
         }
 
         Ok(())
@@ -306,7 +331,7 @@ where
             return Err(Error::DataTooShort);
         }
 
-        let tweak_slice: &[u8; 16] = self.tweak.as_slice().try_into().unwrap();
+        let tweak_slice: &[u8; 16] = self.tweak.as_slice().try_into().expect("slice bounds are mathematically guaranteed to match block size");
         let m = len.div_ceil(BLOCK_SIZE);
         let last_full = if len.is_multiple_of(BLOCK_SIZE) { m } else { m - 1 };
 
@@ -352,9 +377,10 @@ where
         let mut mp_1;
         let mut ppp_m = [0u8; BLOCK_SIZE];
         let mut p_m = [0u8; BLOCK_SIZE];
-        
+        let mut mm = [0u8; BLOCK_SIZE];
+
         if last_full < m {
-            let mut mm = mc_1;
+            mm.copy_from_slice(&mc_1);
             decrypt_block(&self.cipher, &mut mm);
             mp_1 = mm;
             decrypt_block(&self.cipher, &mut mp_1);
@@ -382,7 +408,7 @@ where
             ccc_i.copy_from_slice(&data[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE]);
             let mut ppp_i = [0u8; BLOCK_SIZE];
 
-            let k = i % 128;
+            let k = i & 127;
             if k == 0 {
                 let mut mc_j = [0u8; BLOCK_SIZE];
                 xor_blocks(&mut mc_j, &ccc_i, &m_1);
@@ -391,6 +417,12 @@ where
                 xor_blocks(&mut current_m_j, &mp_j, &mc_j);
                 xor_blocks(&mut ppp_i, &mp_j, &m_1);
                 current_m_k = current_m_j;
+
+                #[cfg(feature = "zeroize")]
+                {
+                    mc_j.zeroize();
+                    mp_j.zeroize();
+                }
             } else {
                 current_m_k = mult_by_two(&current_m_k);
                 xor_blocks(&mut ppp_i, &ccc_i, &current_m_k);
@@ -446,6 +478,7 @@ where
             current_m_k.zeroize();
             sp.zeroize();
             ppp_0.zeroize();
+            mm.zeroize();
         }
 
         Ok(())

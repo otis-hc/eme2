@@ -1,8 +1,10 @@
 [package]
 name = "eme2"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.87"
+authors = ["Hacer"]
+readme = "README.md"
 license = "MIT OR Apache-2.0"
 description = "EME2 (ECB-Mask-ECB) wide-block cipher mode of operation"
 repository = "https://tee-git.com/hacer-bark/eme2"
@@ -24,4 +26,19 @@ threefish = "0.6"
 
 [features]
 zeroize = ["cipher/zeroize", "dep:zeroize"]
-default = ["zeroize"]
+default = []
+
+[lints.rust]
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unused_import_braces = "deny"
+unused_lifetimes = "deny"
+unused_parens = "deny"
+unused_qualifications = "deny"
+unused_results = "deny"
+unused_extern_crates = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+panic = "warn"
+panic_in_result_fn = "warn"
