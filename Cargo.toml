@@ -1,6 +1,6 @@
 [package]
 name = "eme2"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.87"
 authors = ["Hacer"]
@@ -14,11 +14,11 @@ keywords = ["crypto", "block-mode", "wide-block", "ciphers", "eme2"]
 categories = ["cryptography", "no-std"]
 
 [dependencies]
-cipher = "0.5.2"
+cipher = "0.5"
 zeroize = { version = "1.8", optional = true, features = ["derive", "alloc"] }
 
 [dev-dependencies]
-cipher = { version = "0.5.2", features = ["dev"] }
+cipher = { version = "0.5", features = ["dev"] }
 hex-literal = "1"
 aes = "0.9"
 serpent = "0.6"

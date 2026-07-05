@@ -40,11 +40,10 @@ fn xor_into(out: &mut [u8; BLOCK_SIZE], b: &[u8; BLOCK_SIZE]) {
     }
 }
 
-// [PERFORMANCE FIX]: 64-bit Limb GF(2^128) Arithmetic
 #[inline]
 fn mult_by_two(val: &[u8; BLOCK_SIZE]) -> [u8; BLOCK_SIZE] {
     let mut res = [0u8; BLOCK_SIZE];
-    
+
     // Load as two little-endian 64-bit limbs
     let mut v0 = u64::from_le_bytes(val[0..8].try_into().unwrap());
     let mut v1 = u64::from_le_bytes(val[8..16].try_into().unwrap());
