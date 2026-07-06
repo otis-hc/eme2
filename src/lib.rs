@@ -3,56 +3,86 @@
 //! [![Docs](https://docs.rs/eme2/badge.svg)](https://docs.rs/eme2/)
 //!
 //! Mode functionality is accessed using traits from re-exported [`cipher`] crate.
-//! EME2 (ECB-Mask-ECB) is a wide-block cipher mode of operation that acts as a 
+//! EME2 (ECB-Mask-ECB) is a wide-block cipher mode of operation that acts as a
 //! Strong Pseudorandom Permutation (SPRP).
 //!
-//! # ⚠️ Security Warning: Hazmat!
+//! ## ⚠️ Security Warning: Hazmat!
 //!
 //! This crate does not ensure ciphertexts are authentic! Thus ciphertext integrity
 //! is not verified, which can lead to serious vulnerabilities!
-//! It is highly recommended to use EME2 in combination with a strong MAC 
-//! (like BLAKE3) to provide robust authenticated encryption.
+//! It is highly recommended to use EME2 in combination with a strong MAC to provide robust authenticated encryption.
 //!
-//! # Migrating from Stream Ciphers (e.g., CTR Mode)
-//! 
-//! Because `eme2` strictly implements RustCrypto's `KeyIvInit` traits, instantiating the cipher 
+//! ## Migrating from Stream Ciphers (e.g., CTR Mode)
+//!
+//! Because `eme2` strictly implements RustCrypto's `KeyIvInit` traits, instantiating the cipher
 //! is a 1:1 drop-in replacement for stream ciphers like `ctr`. However, **execution differs**:
-//! 
+//!
 //! *   **Stream Ciphers (CTR):** Encryption and decryption are mathematically identical, so they use the `StreamCipher` trait and expose `.apply_keystream(&mut data)`.
 //! *   **Wide-Block Ciphers (EME2):** Encryption and decryption are asymmetric. Thus, EME2 does not implement `StreamCipher` and instead exposes explicit `.encrypt(&mut data)` and `.decrypt(&mut data)` methods.
 //!
-//! # Example
+//! ## Examples
+//!
+//! ### IEEE Std 1619.2 (EME2)
+//!
 //! ```
 //! use aes::cipher::KeyIvInit;
 //! use eme2::Eme2;
-//! use hex_literal::hex;
 //!
 //! type Aes128Eme2 = Eme2<aes::Aes128>;
 //!
-//! let key = [0x42; 16];
+//! let key = [0x42; 48];
 //! let tweak = [0x24; 16];
-//! let plaintext = *b"hello world! this is my plaintext! it needs to be longer.";
-//!
-//! // encrypt in-place
+//! let plaintext = b"hello world! this is my plaintext! it needs to be longer.";
 //! let mut buf = plaintext.to_vec();
-//! let cipher = Aes128Eme2::new(&key.into(), &tweak.into());
-//! cipher.encrypt(&mut buf).unwrap();
 //!
+//! // Initialize using standard KeyIvInit (uses EME2 tweak hashing)
+//! let cipher = Aes128Eme2::new(&key.into(), &tweak.into());
+//!
+//! // Encrypt in-place
+//! cipher.encrypt(&mut buf).expect("encryption succeeded");
 //! assert_ne!(buf[..], plaintext[..]);
 //!
-//! // decrypt in-place
-//! cipher.decrypt(&mut buf).unwrap();
+//! // Decrypt in-place
+//! cipher.decrypt(&mut buf).expect("decryption succeeded");
+//! assert_eq!(buf[..], plaintext[..]);
+//! ```
+//!
+//! ### EME* Compatibility Mode
+//!
+//! ```
+//! use eme2::Eme2;
+//! use eme2::cipher::KeyInit;
+//!
+//! type Aes128Eme2 = Eme2<aes::Aes128>;
+//!
+//! let key = [0x42; 48];
+//! let tweak = [0x24; 16];
+//! let plaintext = b"hello world! this is my plaintext! it needs to be longer.";
+//! let mut buf = plaintext.to_vec();
+//!
+//! // Initialize cipher using the base KeyInit trait
+//! let mut cipher = <Aes128Eme2 as KeyInit>::new(&key.into());
+//!
+//! // Calculate and apply EME* tweak
+//! let t_star = cipher.hash_ad_emestar(&tweak);
+//! cipher.set_tweak(t_star);
+//!
+//! // Encrypt in-place
+//! cipher.encrypt(&mut buf).expect("encryption succeeded");
+//! assert_ne!(buf[..], plaintext[..]);
+//!
+//! // Decrypt in-place
+//! cipher.decrypt(&mut buf).expect("decryption succeeded");
 //! assert_eq!(buf[..], plaintext[..]);
 //! ```
 //!
 //! [1]: https://ieeexplore.ieee.org/servlet/opac?punumber=11277321
 
 #![no_std]
-#![forbid(unsafe_code)]
+#![forbid(unsafe_code, elided_lifetimes_in_paths)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
-#![warn(missing_debug_implementations, missing_docs, rust_2018_idioms)]
 
 mod eme2;
 
-pub use cipher;
 pub use crate::eme2::{Eme2, Error};
+pub use cipher;

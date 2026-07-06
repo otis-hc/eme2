@@ -1,10 +1,10 @@
 // use cipher::KeyIvInit;
 // use eme2::Eme2;
 // use threefish::{Threefish256, Threefish512, Threefish1024};
-// 
+//
 // // If we uncomment the line below, the compiler will safely REJECT the code!
 // // type ThreefishEme2 = Eme2<Threefish256>;
-// 
+//
 // #[test]
 // fn test_threefish_compilation_fails_safely() {
 //     // Threefish is an interesting edge-case because it has block sizes of 256, 512, and 1024 bits (32, 64, and 128 bytes).
