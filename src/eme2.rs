@@ -244,6 +244,7 @@ where
                 block.copy_from_slice(chunk);
                 xor_into(&mut block, &current_key3);
                 encrypt_block(&self.cipher, &mut block);
+                xor_into(&mut block, &current_key3);
                 xor_into(&mut tt, &block);
                 current_key3 = mult_by_two(&current_key3);
             } else {
@@ -257,6 +258,7 @@ where
                 }
                 xor_into(&mut block, &current_key3);
                 encrypt_block(&self.cipher, &mut block);
+                xor_into(&mut block, &current_key3);
                 xor_into(&mut tt, &block);
             }
         }
