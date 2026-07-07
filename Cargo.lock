@@ -68,22 +68,15 @@ dependencies = [
 
 [[package]]
 name = "eme2"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes",
  "cipher",
- "hex-literal",
  "hybrid-array",
  "serpent",
  "threefish",
  "zeroize",
 ]
-
-[[package]]
-name = "hex-literal"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1"
 
 [[package]]
 name = "hybrid-array"

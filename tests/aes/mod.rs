@@ -1,7 +1,6 @@
 use aes::{Aes128, Aes256};
 use cipher::KeyIvInit;
 use eme2::{Eme2, Error};
-use hex_literal::hex;
 
 type Aes128Eme2 = Eme2<Aes128>;
 type Aes256Eme2 = Eme2<Aes256>;

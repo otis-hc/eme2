@@ -215,64 +215,13 @@ where
     Sum<C::KeySize, U32>: ArraySize,
 {
     /// Hashes the associated data (T) using Key3 and Key1 to compute T_star.
-    /// Defaults to IEEE P1619.2 (EME2) style.
+    ///
+    /// IEEE Std 1619.2 (EME2-AES) and the academic EME* specification define this
+    /// PMAC-like hash with the same formula (`TT_i = E(Key3 XOR T_i) XOR Key3`, doubling
+    /// Key3 each block): EME2-AES is EME* instantiated with a 128-bit block cipher and a
+    /// key schedule that splits one master key into Key1/Key2/Key3. There is no algorithmic
+    /// difference to implement separately, so both names below share this one implementation.
     pub fn hash_ad(&self, ad: &[u8]) -> Block<C> {
-        self.hash_ad_eme2(ad)
-    }
-
-    /// Hashes the associated data (T) using Key3 and Key1 to compute T_star (IEEE P1619.2 EME2 style).
-    pub fn hash_ad_eme2(&self, ad: &[u8]) -> Block<C> {
-        let mut t_star = [0u8; BLOCK_SIZE];
-        if ad.is_empty() {
-            t_star.copy_from_slice(self.key3.as_slice());
-            encrypt_block(&self.cipher, &mut t_star);
-            return t_star.into();
-        }
-
-        let mut current_key3 = [0u8; BLOCK_SIZE];
-        current_key3.copy_from_slice(self.key3.as_slice());
-        let mut tt = [0u8; BLOCK_SIZE];
-        let chunks = ad.chunks(BLOCK_SIZE);
-        let r = chunks.len();
-
-        current_key3 = mult_by_two(&current_key3);
-
-        for (i, chunk) in chunks.enumerate() {
-            let is_last = i == r - 1;
-            if !is_last {
-                let mut block = [0u8; BLOCK_SIZE];
-                block.copy_from_slice(chunk);
-                xor_into(&mut block, &current_key3);
-                encrypt_block(&self.cipher, &mut block);
-                xor_into(&mut block, &current_key3);
-                xor_into(&mut tt, &block);
-                current_key3 = mult_by_two(&current_key3);
-            } else {
-                let mut block = [0u8; BLOCK_SIZE];
-                if chunk.len() < BLOCK_SIZE {
-                    block[..chunk.len()].copy_from_slice(chunk);
-                    block[chunk.len()] = 0x80;
-                    current_key3 = mult_by_two(&current_key3);
-                } else {
-                    block.copy_from_slice(chunk);
-                }
-                xor_into(&mut block, &current_key3);
-                encrypt_block(&self.cipher, &mut block);
-                xor_into(&mut block, &current_key3);
-                xor_into(&mut tt, &block);
-            }
-        }
-
-        #[cfg(feature = "zeroize")]
-        {
-            current_key3.zeroize();
-        }
-
-        tt.into()
-    }
-
-    /// Hashes the associated data (T) using Key3 and Key1 to compute T_star (EME* style).
-    pub fn hash_ad_emestar(&self, ad: &[u8]) -> Block<C> {
         let mut t_star = [0u8; BLOCK_SIZE];
         if ad.is_empty() {
             t_star.copy_from_slice(self.key3.as_slice());
@@ -355,109 +304,85 @@ where
     }
 
     /// Encrypts the `data` in-place using EME2 mode with arbitrary associated data.
-    /// Defaults to IEEE P1619.2 (EME2) style.
     /// `data` must be at least 16 bytes.
     pub fn encrypt_with_ad(&self, associated_data: &[u8], data: &mut [u8]) -> Result<(), Error> {
-        self.encrypt_with_ad_eme2(associated_data, data)
+        let t_star = self.hash_ad(associated_data);
+        let tweak_slice: &[u8; 16] = t_star
+            .as_slice()
+            .try_into()
+            .expect("slice bounds match block size");
+        let res = self.encrypt_core(tweak_slice, data);
+
+        #[cfg(feature = "zeroize")]
+        {
+            let mut t_star_mut = t_star;
+            t_star_mut.zeroize();
+        }
+
+        res
     }
 
     /// Decrypts the `data` in-place using EME2 mode with arbitrary associated data.
-    /// Defaults to IEEE P1619.2 (EME2) style.
     /// `data` must be at least 16 bytes.
     pub fn decrypt_with_ad(&self, associated_data: &[u8], data: &mut [u8]) -> Result<(), Error> {
-        self.decrypt_with_ad_eme2(associated_data, data)
+        let t_star = self.hash_ad(associated_data);
+        let tweak_slice: &[u8; 16] = t_star
+            .as_slice()
+            .try_into()
+            .expect("slice bounds match block size");
+        let res = self.decrypt_core(tweak_slice, data);
+
+        #[cfg(feature = "zeroize")]
+        {
+            let mut t_star_mut = t_star;
+            t_star_mut.zeroize();
+        }
+
+        res
     }
 
     /// Encrypts the `data` in-place using EME2 mode with arbitrary associated data (IEEE P1619.2 compliance).
+    /// Identical to [`Self::encrypt_with_ad_emestar`] — see [`Self::hash_ad`].
     /// `data` must be at least 16 bytes.
     pub fn encrypt_with_ad_eme2(
         &self,
         associated_data: &[u8],
         data: &mut [u8],
     ) -> Result<(), Error> {
-        let t_star = self.hash_ad_eme2(associated_data);
-        let tweak_slice: &[u8; 16] = t_star
-            .as_slice()
-            .try_into()
-            .expect("slice bounds match block size");
-        let res = self.encrypt_core(tweak_slice, data);
-
-        #[cfg(feature = "zeroize")]
-        {
-            let mut t_star_mut = t_star;
-            t_star_mut.zeroize();
-        }
-
-        res
+        self.encrypt_with_ad(associated_data, data)
     }
 
     /// Decrypts the `data` in-place using EME2 mode with arbitrary associated data (IEEE P1619.2 compliance).
+    /// Identical to [`Self::decrypt_with_ad_emestar`] — see [`Self::hash_ad`].
     /// `data` must be at least 16 bytes.
     pub fn decrypt_with_ad_eme2(
         &self,
         associated_data: &[u8],
         data: &mut [u8],
     ) -> Result<(), Error> {
-        let t_star = self.hash_ad_eme2(associated_data);
-        let tweak_slice: &[u8; 16] = t_star
-            .as_slice()
-            .try_into()
-            .expect("slice bounds match block size");
-        let res = self.decrypt_core(tweak_slice, data);
-
-        #[cfg(feature = "zeroize")]
-        {
-            let mut t_star_mut = t_star;
-            t_star_mut.zeroize();
-        }
-
-        res
+        self.decrypt_with_ad(associated_data, data)
     }
 
     /// Encrypts the `data` in-place using EME2 mode with arbitrary associated data (EME* compliance).
+    /// Identical to [`Self::encrypt_with_ad_eme2`] — see [`Self::hash_ad`].
     /// `data` must be at least 16 bytes.
     pub fn encrypt_with_ad_emestar(
         &self,
         associated_data: &[u8],
         data: &mut [u8],
     ) -> Result<(), Error> {
-        let t_star = self.hash_ad_emestar(associated_data);
-        let tweak_slice: &[u8; 16] = t_star
-            .as_slice()
-            .try_into()
-            .expect("slice bounds match block size");
-        let res = self.encrypt_core(tweak_slice, data);
-
-        #[cfg(feature = "zeroize")]
-        {
-            let mut t_star_mut = t_star;
-            t_star_mut.zeroize();
-        }
-
-        res
+        self.encrypt_with_ad(associated_data, data)
     }
 
     /// Decrypts the `data` in-place using EME2 mode with arbitrary associated data (EME* compliance).
+    /// Identical to [`Self::decrypt_with_ad_eme2`] — see [`Self::hash_ad`].
     /// `data` must be at least 16 bytes.
     pub fn decrypt_with_ad_emestar(
         &self,
         associated_data: &[u8],
         data: &mut [u8],
     ) -> Result<(), Error> {
-        let t_star = self.hash_ad_emestar(associated_data);
-        let tweak_slice: &[u8; 16] = t_star
-            .as_slice()
-            .try_into()
-            .expect("slice bounds match block size");
-        let res = self.decrypt_core(tweak_slice, data);
-
-        #[cfg(feature = "zeroize")]
-        {
-            let mut t_star_mut = t_star;
-            t_star_mut.zeroize();
-        }
-
-        res
+        self.decrypt_with_ad(associated_data, data)
     }
 
     fn encrypt_core(&self, tweak_slice: &[u8; 16], data: &mut [u8]) -> Result<(), Error> {

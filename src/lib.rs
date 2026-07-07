@@ -22,7 +22,7 @@
 //!
 //! ## Examples
 //!
-//! ### IEEE Std 1619.2 (EME2)
+//! ### Encryption with a tweak
 //!
 //! ```
 //! use aes::cipher::KeyIvInit;
@@ -35,7 +35,7 @@
 //! let plaintext = b"hello world! this is my plaintext! it needs to be longer.";
 //! let mut buf = plaintext.to_vec();
 //!
-//! // Initialize using standard KeyIvInit (uses EME2 tweak hashing)
+//! // Initialize using standard KeyIvInit (hashes the tweak via `Eme2::hash_ad`)
 //! let cipher = Aes128Eme2::new(&key.into(), &tweak.into());
 //!
 //! // Encrypt in-place
@@ -47,7 +47,7 @@
 //! assert_eq!(buf[..], plaintext[..]);
 //! ```
 //!
-//! ### EME* Compatibility Mode
+//! ### Encryption with associated data
 //!
 //! ```
 //! use eme2::Eme2;
@@ -56,23 +56,19 @@
 //! type Aes128Eme2 = Eme2<aes::Aes128>;
 //!
 //! let key = [0x42; 48];
-//! let tweak = [0x24; 16];
+//! let associated_data = b"associated data";
 //! let plaintext = b"hello world! this is my plaintext! it needs to be longer.";
 //! let mut buf = plaintext.to_vec();
 //!
 //! // Initialize cipher using the base KeyInit trait
-//! let mut cipher = <Aes128Eme2 as KeyInit>::new(&key.into());
+//! let cipher = <Aes128Eme2 as KeyInit>::new(&key.into());
 //!
-//! // Calculate and apply EME* tweak
-//! let t_star = cipher.hash_ad_emestar(&tweak);
-//! cipher.set_tweak(t_star);
-//!
-//! // Encrypt in-place
-//! cipher.encrypt(&mut buf).expect("encryption succeeded");
+//! // Encrypt in-place, hashing the associated data into the tweak internally
+//! cipher.encrypt_with_ad(associated_data, &mut buf).expect("encryption succeeded");
 //! assert_ne!(buf[..], plaintext[..]);
 //!
 //! // Decrypt in-place
-//! cipher.decrypt(&mut buf).expect("decryption succeeded");
+//! cipher.decrypt_with_ad(associated_data, &mut buf).expect("decryption succeeded");
 //! assert_eq!(buf[..], plaintext[..]);
 //! ```
 //!

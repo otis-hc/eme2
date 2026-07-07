@@ -1,6 +1,6 @@
 [package]
 name = "eme2"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.87"
 authors = ["Hacer"]
@@ -20,7 +20,6 @@ zeroize = { version = "1.8", optional = true, features = ["derive", "alloc"] }
 
 [dev-dependencies]
 cipher = { version = "0.5", features = ["dev"] }
-hex-literal = "1"
 aes = "0.9"
 serpent = "0.6"
 threefish = "0.6"

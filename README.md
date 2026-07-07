@@ -10,14 +10,16 @@ Mode functionality is accessed using traits from the re-exported [`cipher`][ciph
 
 ## Standards and Specifications
 
-This crate implements both the **IEEE Std 1619.2 EME2-AES** standard and the original academic **EME\*** specification.
-
-*   **IEEE Std 1619.2-2008 (EME2)**: Dropped the outer XOR with $Key_3$ in the associated data hashing loop for simplicity.
-*   **Academic EME\* (2004)**: Retains the outer XOR with $Key_3s$ in the associated data hashing loop.
+This crate implements **IEEE Std 1619.2 EME2-AES**, which is the original academic **EME\***
+specification instantiated with a 128-bit block cipher and a concrete key schedule (one master
+key split into Key1/Key2/Key3) in place of EME*'s independent masks L and R. The two specs
+describe the same algorithm, so there is a single implementation ([`Eme2::hash_ad`],
+`encrypt_with_ad`, `decrypt_with_ad`); the `_eme2`/`_emestar`-suffixed method names are kept
+as aliases only so callers can cite whichever spec they care about.
 
 ### Reference Documents
 *   **EME2 (Standard):** [IEEE Std 1619.2-2008: IEEE Standard for Wide-Block Encryption for Shared Storage Media][EME2-IEEE] (located at `docs/eme2-ieee.pdf`)
-*   **EME\* (Academic Paper):** ["A Parallelizable Symmetric Alternative to OCB" (Halevi & Rogaway, 2004)][EME-Paper] (located at `docs/2004-125.pdf`)
+*   **EME\* (Academic Paper):** ["EME*: extending EME to handle arbitrary-length messages with associated data" (Shai Halevi, 2004)][EME-Paper] (located at `docs/2004-125.pdf`)
 
 ## Cipher Compatibility
 
@@ -55,13 +57,11 @@ cipher.decrypt(&mut data).expect("decryption succeeded");
 
 ## Usage Examples
 
-### 1. Standard EME2 (IEEE P1619.2)
-
-By default, the `KeyIvInit` trait and default methods target the **IEEE Std 1619.2 (EME2)** standard.
+### 1. Encryption with a tweak
 
 ```rust
 use aes::Aes256;
-use cipher::{KeyIvInit, KeyInit};
+use cipher::KeyIvInit;
 use eme2::Eme2;
 
 type Aes256Eme2 = Eme2<Aes256>;
@@ -70,22 +70,14 @@ let key = [0x42; 64]; // Partitioned internally into Key1, Key2, and Key3
 let tweak = [0x11; 16];
 let mut data = vec![0u8; 64];
 
-// Initialization using KeyIvInit trait (defaults to EME2 tweak hashing)
+// Initialization using KeyIvInit trait (hashes the tweak via `Eme2::hash_ad`)
 let cipher = Aes256Eme2::new(&key.into(), &tweak.into());
 
-// Encryption & Decryption
 cipher.encrypt(&mut data).expect("encryption succeeded");
 cipher.decrypt(&mut data).expect("decryption succeeded");
-
-// Associated Data (EME2 style)
-let associated_data = b"associated data";
-cipher.encrypt_with_ad_eme2(associated_data, &mut data).expect("encryption succeeded");
-cipher.decrypt_with_ad_eme2(associated_data, &mut data).expect("decryption succeeded");
 ```
 
-### 2. EME* Compatibility
-
-For compatibility with systems using the EME* academic specification:
+### 2. Encryption with associated data
 
 ```rust
 use aes::Aes256;
@@ -95,24 +87,13 @@ use eme2::Eme2;
 type Aes256Eme2 = Eme2<Aes256>;
 
 let key = [0x42; 64];
-let tweak = [0x11; 16];
 let mut data = vec![0u8; 64];
 
-// Initialize using the raw KeyInit trait (tweak defaults to all-zeros)
-let mut cipher = <Aes256Eme2 as cipher::KeyInit>::new(&key.into());
+let cipher = <Aes256Eme2 as cipher::KeyInit>::new(&key.into());
 
-// Compute the tweak using EME* AD hashing and configure it
-let t_star = cipher.hash_ad_emestar(&tweak);
-cipher.set_tweak(t_star);
-
-// Encryption & Decryption (with EME* pre-computed tweak)
-cipher.encrypt(&mut data).expect("encryption succeeded");
-cipher.decrypt(&mut data).expect("decryption succeeded");
-
-// Inline Associated Data (EME* style)
 let associated_data = b"associated data";
-cipher.encrypt_with_ad_emestar(associated_data, &mut data).expect("encryption succeeded");
-cipher.decrypt_with_ad_emestar(associated_data, &mut data).expect("decryption succeeded");
+cipher.encrypt_with_ad(associated_data, &mut data).expect("encryption succeeded");
+cipher.decrypt_with_ad(associated_data, &mut data).expect("decryption succeeded");
 ```
 
 ## ⚠️ Security Warning: Hazmat!
