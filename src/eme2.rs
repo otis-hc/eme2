@@ -341,50 +341,6 @@ where
         res
     }
 
-    /// Encrypts the `data` in-place using EME2 mode with arbitrary associated data (IEEE P1619.2 compliance).
-    /// Identical to [`Self::encrypt_with_ad_emestar`] — see [`Self::hash_ad`].
-    /// `data` must be at least 16 bytes.
-    pub fn encrypt_with_ad_eme2(
-        &self,
-        associated_data: &[u8],
-        data: &mut [u8],
-    ) -> Result<(), Error> {
-        self.encrypt_with_ad(associated_data, data)
-    }
-
-    /// Decrypts the `data` in-place using EME2 mode with arbitrary associated data (IEEE P1619.2 compliance).
-    /// Identical to [`Self::decrypt_with_ad_emestar`] — see [`Self::hash_ad`].
-    /// `data` must be at least 16 bytes.
-    pub fn decrypt_with_ad_eme2(
-        &self,
-        associated_data: &[u8],
-        data: &mut [u8],
-    ) -> Result<(), Error> {
-        self.decrypt_with_ad(associated_data, data)
-    }
-
-    /// Encrypts the `data` in-place using EME2 mode with arbitrary associated data (EME* compliance).
-    /// Identical to [`Self::encrypt_with_ad_eme2`] — see [`Self::hash_ad`].
-    /// `data` must be at least 16 bytes.
-    pub fn encrypt_with_ad_emestar(
-        &self,
-        associated_data: &[u8],
-        data: &mut [u8],
-    ) -> Result<(), Error> {
-        self.encrypt_with_ad(associated_data, data)
-    }
-
-    /// Decrypts the `data` in-place using EME2 mode with arbitrary associated data (EME* compliance).
-    /// Identical to [`Self::decrypt_with_ad_eme2`] — see [`Self::hash_ad`].
-    /// `data` must be at least 16 bytes.
-    pub fn decrypt_with_ad_emestar(
-        &self,
-        associated_data: &[u8],
-        data: &mut [u8],
-    ) -> Result<(), Error> {
-        self.decrypt_with_ad(associated_data, data)
-    }
-
     fn encrypt_core(&self, tweak_slice: &[u8; 16], data: &mut [u8]) -> Result<(), Error> {
         let len = data.len();
         if len < BLOCK_SIZE {
