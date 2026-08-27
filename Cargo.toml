@@ -25,6 +25,7 @@ threefish = "0.6"
 
 [features]
 zeroize = ["cipher/zeroize", "dep:zeroize"]
+extended = []
 default = []
 
 [lints.rust]
@@ -48,6 +49,13 @@ unimplemented = "deny"
 exit = "deny"
 dbg_macro = "deny"
 as_conversions = "deny"
+
+# indexing_slicing and arithmetic_side_effects are intentionally NOT enabled:
+# the wide-block cores in src/eme2.rs and src/extended.rs index/arithmetic
+# fixed-size blocks whose bounds are already guaranteed by `len.div_ceil(bs)`
+# math the borrow checker can't see. Converting that to checked/fallible
+# operations throughout would add error-handling scaffolding with no real
+# safety benefit and risk regressing a hand-verified crypto core.
 
 [lints.rustdoc]
 all = "deny"

@@ -26,14 +26,32 @@ crate follows the IEEE convention throughout.
 
 ## Cipher Compatibility
 
-**This crate ONLY supports block ciphers with a 16-byte (128-bit) block size.** 
+**By default, this crate ONLY supports block ciphers with a 16-byte (128-bit) block size.**
 
-EME2 mathematically requires a 128-bit polynomial ($x^{128} + x^7 + x^2 + x + 1$) for its internal tweak processing. Ciphers with larger block sizes (such as `Threefish256`, `Threefish512`, or `Threefish1024`) are structurally incompatible with EME2 and are safely rejected at compile time by the crate's generic trait bounds (`BlockSizeUser<BlockSize = U16>`).
+EME2 mathematically requires a 128-bit polynomial ($x^{128} + x^7 + x^2 + x + 1$) for its internal tweak processing. Ciphers with larger block sizes (such as `Threefish256`, `Threefish512`, or `Threefish1024`) are structurally incompatible with the default `Eme2<C>` and are safely rejected at compile time by the crate's generic trait bounds (`BlockSizeUser<BlockSize = U16>`).
 
 The implementation is explictly tested against standard 128-bit block ciphers to guarantee compatibility across the ecosystem:
 *   `aes-128`
 *   `aes-256`
 *   `serpent`
+
+### `extended` feature: 256/512/1024-bit blocks
+
+The `extended` feature adds `eme2::extended::Eme2<C>`, a generalized version of the same
+algorithm that accepts any block cipher with a matching `EmePoly` implementation — currently
+128-, 256-, 512-, and 1024-bit blocks (e.g. `Threefish256`/`512`/`1024`). For 128-bit ciphers it
+produces byte-identical output to the base `Eme2<C>` (verified by test).
+
+> [!WARNING]
+> **This goes beyond IEEE Std 1619.2, which only defines EME2-AES for 128-bit blocks.** The
+> 256/512/1024-bit GF(2^n) moduli are not from any published standard. Each one has been
+> verified **irreducible** over GF(2) (so the field arithmetic itself is sound), but EME*'s
+> security proof also requires the doubling element to be **primitive** — order exactly
+> `2^n − 1` — which is what the IEEE 128-bit polynomial was specifically chosen for. Primitivity
+> for the larger moduli is **not independently verified**: it requires the complete prime
+> factorization of `2^n − 1`, which for n = 1024 is not public knowledge. Treat block sizes above
+> 128 bits as experimental until this is established or the constants are replaced with a
+> citable reference. See the `eme2::extended` module docs for details.
 
 ## Migrating from Stream Ciphers (e.g., CTR Mode)
 

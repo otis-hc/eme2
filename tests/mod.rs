@@ -17,6 +17,9 @@
 
 /// Test AES compability
 mod aes;
+/// Tests for the `extended` feature (generic block sizes beyond 128 bits)
+#[cfg(feature = "extended")]
+mod extended;
 /// Known-answer and reference cross-check tests
 mod kat;
 /// Test Serpent compability

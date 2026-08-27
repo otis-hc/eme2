@@ -79,6 +79,9 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod eme2;
+#[cfg(feature = "extended")]
+#[cfg_attr(docsrs, doc(cfg(feature = "extended")))]
+pub mod extended;
 
 pub use crate::eme2::{Eme2, Error};
 pub use cipher;
