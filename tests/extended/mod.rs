@@ -54,7 +54,10 @@ fn extended_matches_base_for_aes256() {
             );
 
             ext.decrypt_with_ad(&ad, &mut buf_ext).unwrap();
-            assert_eq!(buf_ext, pt, "extended::Eme2 roundtrip failed: len={len}, ad_len={al}");
+            assert_eq!(
+                buf_ext, pt,
+                "extended::Eme2 roundtrip failed: len={len}, ad_len={al}"
+            );
         }
     }
 }
@@ -114,10 +117,17 @@ mod threefish {
         fill(&mut pt, seed);
         let mut buf = pt.clone();
 
-        cipher.encrypt_with_ad(ad, &mut buf).expect("encryption succeeded");
-        assert_ne!(buf, pt, "ciphertext should differ from plaintext (len={len})");
+        cipher
+            .encrypt_with_ad(ad, &mut buf)
+            .expect("encryption succeeded");
+        assert_ne!(
+            buf, pt,
+            "ciphertext should differ from plaintext (len={len})"
+        );
 
-        cipher.decrypt_with_ad(ad, &mut buf).expect("decryption succeeded");
+        cipher
+            .decrypt_with_ad(ad, &mut buf)
+            .expect("decryption succeeded");
         assert_eq!(buf, pt, "roundtrip failed (len={len})");
     }
 

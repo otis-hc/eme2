@@ -491,14 +491,10 @@ where
         bs: usize,
         m: usize,
         last_full: usize,
-        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
-        mut mask_cipher_first: Block<C>,
-        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
-        mut mask_delta_first: Block<C>,
-        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
-        mut ccc_m: Block<C>,
-        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
-        mut c_m: Block<C>,
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))] mut mask_cipher_first: Block<C>,
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))] mut mask_delta_first: Block<C>,
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))] mut ccc_m: Block<C>,
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))] mut c_m: Block<C>,
     ) {
         let mut current_m_j = mask_delta_first.clone();
         let mut current_m_k = mask_delta_first.clone();
@@ -694,14 +690,10 @@ where
         bs: usize,
         m: usize,
         last_full: usize,
-        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
-        mut mask_plain_first: Block<C>,
-        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
-        mut mask_delta_first: Block<C>,
-        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
-        mut ppp_m: Block<C>,
-        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
-        mut p_m: Block<C>,
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))] mut mask_plain_first: Block<C>,
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))] mut mask_delta_first: Block<C>,
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))] mut ppp_m: Block<C>,
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))] mut p_m: Block<C>,
     ) {
         let mut current_m_j = mask_delta_first.clone();
         let mut current_m_k = mask_delta_first.clone();

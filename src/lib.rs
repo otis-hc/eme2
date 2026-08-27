@@ -78,6 +78,10 @@
 #![forbid(unsafe_code, elided_lifetimes_in_paths)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 mod eme2;
 #[cfg(feature = "extended")]
 #[cfg_attr(docsrs, doc(cfg(feature = "extended")))]

@@ -1,6 +1,6 @@
 [package]
 name = "eme2"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.87"
 authors = ["Hacer-Bark <hacer.bark@proton.me>"]
@@ -49,13 +49,6 @@ unimplemented = "deny"
 exit = "deny"
 dbg_macro = "deny"
 as_conversions = "deny"
-
-# indexing_slicing and arithmetic_side_effects are intentionally NOT enabled:
-# the wide-block cores in src/eme2.rs and src/extended.rs index/arithmetic
-# fixed-size blocks whose bounds are already guaranteed by `len.div_ceil(bs)`
-# math the borrow checker can't see. Converting that to checked/fallible
-# operations throughout would add error-handling scaffolding with no real
-# safety benefit and risk regressing a hand-verified crypto core.
 
 [lints.rustdoc]
 all = "deny"

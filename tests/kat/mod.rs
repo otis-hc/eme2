@@ -126,7 +126,9 @@ fn cross_check_against_reference_transcription() {
     let raw = reference::raw_cipher(&key1);
 
     let mut lens: Vec<usize> = (16..=200).collect();
-    lens.extend([2030, 2046, 2047, 2048, 2049, 2050, 2064, 2065, 4094, 4096, 4098]);
+    lens.extend([
+        2030, 2046, 2047, 2048, 2049, 2050, 2064, 2065, 4094, 4096, 4098,
+    ]);
     let ad_lens = [0usize, 1, 15, 16, 17, 31, 32, 33, 64, 100];
 
     let crate_cipher = <Eme2<Aes256> as KeyInit>::new(&key.into());

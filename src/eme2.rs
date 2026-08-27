@@ -420,7 +420,12 @@ where
         len: usize,
         m: usize,
         last_full: usize,
-    ) -> ([u8; BLOCK_SIZE], [u8; BLOCK_SIZE], [u8; BLOCK_SIZE], [u8; BLOCK_SIZE]) {
+    ) -> (
+        [u8; BLOCK_SIZE],
+        [u8; BLOCK_SIZE],
+        [u8; BLOCK_SIZE],
+        [u8; BLOCK_SIZE],
+    ) {
         // PASS 1: data[i] = ppp_i
         let mut l_current = [0u8; BLOCK_SIZE];
         l_current.copy_from_slice(self.key2.as_slice());
@@ -633,7 +638,12 @@ where
         len: usize,
         m: usize,
         last_full: usize,
-    ) -> ([u8; BLOCK_SIZE], [u8; BLOCK_SIZE], [u8; BLOCK_SIZE], [u8; BLOCK_SIZE]) {
+    ) -> (
+        [u8; BLOCK_SIZE],
+        [u8; BLOCK_SIZE],
+        [u8; BLOCK_SIZE],
+        [u8; BLOCK_SIZE],
+    ) {
         let mut l_current = [0u8; BLOCK_SIZE];
         l_current.copy_from_slice(self.key2.as_slice());
 
