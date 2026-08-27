@@ -14,7 +14,7 @@
 //!
 //! ## Migrating from Stream Ciphers (e.g., CTR Mode)
 //!
-//! Because `eme2` strictly implements RustCrypto's `KeyIvInit` traits, instantiating the cipher
+//! Because `eme2` strictly implements `RustCrypto`'s `KeyIvInit` traits, instantiating the cipher
 //! is a 1:1 drop-in replacement for stream ciphers like `ctr`. However, **execution differs**:
 //!
 //! *   **Stream Ciphers (CTR):** Encryption and decryption are mathematically identical, so they use the `StreamCipher` trait and expose `.apply_keystream(&mut data)`.

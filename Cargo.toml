@@ -3,12 +3,11 @@ name = "eme2"
 version = "0.2.1"
 edition = "2024"
 rust-version = "1.87"
-authors = ["Hacer"]
+authors = ["Hacer-Bark <hacer.bark@proton.me>"]
 readme = "README.md"
 license = "MIT OR Apache-2.0"
 description = "EME2 (ECB-Mask-ECB) wide-block cipher mode of operation"
 repository = "https://tee-git.com/hacer-bark/eme2"
-homepage = "https://tee-git.com/hacer-bark/eme2"
 documentation = "https://docs.rs/eme2"
 keywords = ["crypto", "block-mode", "wide-block", "ciphers", "eme2"]
 categories = ["cryptography", "no-std"]
@@ -29,16 +28,27 @@ zeroize = ["cipher/zeroize", "dep:zeroize"]
 default = []
 
 [lints.rust]
+warnings = "deny"
+future_incompatible = "deny"
+unused = "deny"
 missing_docs = "deny"
 missing_debug_implementations = "deny"
-unused_import_braces = "deny"
-unused_lifetimes = "deny"
-unused_parens = "deny"
-unused_qualifications = "deny"
-unused_results = "deny"
-unused_extern_crates = "deny"
+unsafe_code = "deny"
 
 [lints.clippy]
+all = "deny"
+pedantic = "deny"
+nursery = "deny"
+cargo = "deny"
 unwrap_used = "deny"
-panic = "warn"
-panic_in_result_fn = "warn"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+exit = "deny"
+dbg_macro = "deny"
+as_conversions = "deny"
+
+[lints.rustdoc]
+all = "deny"
+broken_intra_doc_links = "deny"

@@ -54,20 +54,23 @@ fn mult_by_two(val: &[u8; BLOCK_SIZE]) -> [u8; BLOCK_SIZE] {
     b1.copy_from_slice(&val[8..16]);
     let mut v1 = u64::from_le_bytes(b1);
 
-    // Check if the most significant bit is set before shifting
-    let carry_out = (v1 >> 63) as u8;
+    // Check if the most significant bit is set before shifting (0 or 1, no
+    // truthy branch on secret data so the doubling stays constant-time)
+    let carry_out = v1 >> 63;
 
     // Shift left by 1, carrying the overflow from v0 into v1
     v1 = (v1 << 1) | (v0 >> 63);
     v0 <<= 1;
 
+    // Apply polynomial mask (x^128 + x^7 + x^2 + x + 1 = 0x87) if carry_out was 1;
+    // 0x87 only occupies byte 0, so XORing it into v0 here is equivalent to XORing
+    // res[0] after the byte split below.
+    let mask = 0u64.wrapping_sub(carry_out);
+    v0 ^= 0x87 & mask;
+
     // Store back into bytes
     res[0..8].copy_from_slice(&v0.to_le_bytes());
     res[8..16].copy_from_slice(&v1.to_le_bytes());
-
-    // Apply polynomial mask (x^128 + x^7 + x^2 + x + 1 = 0x87) if carry_out was 1
-    let mask = 0u8.wrapping_sub(carry_out);
-    res[0] ^= 0x87 & mask;
 
     res
 }
@@ -92,7 +95,24 @@ where
     *block = b.into();
 }
 
+/// Converts a fixed 16-byte cipher block into a plain byte array. Infallible:
+/// `Block<C>` is `Array<u8, U16>` here, which round-trips with `[u8; 16]`.
+#[inline]
+fn block_to_array<C>(block: &Block<C>) -> [u8; BLOCK_SIZE]
+where
+    C: BlockSizeUser<BlockSize = U16>,
+{
+    (*block).into()
+}
+
 /// EME2 cipher mode.
+///
+/// With the `zeroize` feature enabled, `Key2`, `Key3`, the tweak, and internal
+/// intermediates are wiped on drop. `Key1` (the schedule held by the inner `C`
+/// cipher) is *not* wiped by this crate: it is `#[zeroize(skip)]`'d here and left
+/// to `C`'s own `Drop`/`ZeroizeOnDrop` implementation. If `C` does not zeroize
+/// itself on drop (check whether its crate has an equivalent `zeroize` feature
+/// and whether you've enabled it), Key1's expanded schedule will remain in memory.
 #[derive(Clone)]
 #[cfg_attr(feature = "zeroize", derive(ZeroizeOnDrop))]
 pub struct Eme2<C>
@@ -141,13 +161,14 @@ where
         let key3 =
             Block::<C>::try_from(&key_bytes[key1_len + 16..]).unwrap_or_else(|_| unreachable!());
         let cipher = C::new_from_slice(key1).unwrap_or_else(|_| unreachable!());
-        let tweak = Block::<C>::default();
-        Self {
+        let mut mode = Self {
             cipher,
             key2,
             key3,
-            tweak,
-        }
+            tweak: Block::<C>::default(),
+        };
+        mode.tweak = mode.hash_ad(&[]);
+        mode
     }
 }
 
@@ -214,13 +235,17 @@ where
     C::KeySize: core::ops::Add<U32>,
     Sum<C::KeySize, U32>: ArraySize,
 {
-    /// Hashes the associated data (T) using Key3 and Key1 to compute T_star.
+    /// Hashes the associated data (T) using Key3 and Key1 to compute `T_star`.
     ///
     /// IEEE Std 1619.2 (EME2-AES) and the academic EME* specification define this
     /// PMAC-like hash with the same formula (`TT_i = E(Key3 XOR T_i) XOR Key3`, doubling
     /// Key3 each block): EME2-AES is EME* instantiated with a 128-bit block cipher and a
-    /// key schedule that splits one master key into Key1/Key2/Key3. There is no algorithmic
-    /// difference to implement separately, so both names below share this one implementation.
+    /// key schedule that splits one master key into Key1/Key2/Key3, so this one
+    /// implementation covers both. Note the two documents disagree on byte order for
+    /// the GF(2^128) doubling itself (IEEE's `Mult-by-alpha` is little-endian; EME*'s
+    /// `2L` is defined msb-first), so EME* and EME2-AES ciphertexts are *not*
+    /// byte-for-byte interchangeable even though the algorithm is the same. This crate
+    /// implements the IEEE convention throughout.
     pub fn hash_ad(&self, ad: &[u8]) -> Block<C> {
         let mut t_star = [0u8; BLOCK_SIZE];
         if ad.is_empty() {
@@ -239,16 +264,8 @@ where
 
         for (i, chunk) in chunks.enumerate() {
             let is_last = i == r - 1;
-            if !is_last {
-                let mut block = [0u8; BLOCK_SIZE];
-                block.copy_from_slice(chunk);
-                xor_into(&mut block, &current_key3);
-                encrypt_block(&self.cipher, &mut block);
-                xor_into(&mut block, &current_key3);
-                xor_into(&mut tt, &block);
-                current_key3 = mult_by_two(&current_key3);
-            } else {
-                let mut block = [0u8; BLOCK_SIZE];
+            let mut block = [0u8; BLOCK_SIZE];
+            if is_last {
                 if chunk.len() < BLOCK_SIZE {
                     block[..chunk.len()].copy_from_slice(chunk);
                     block[chunk.len()] = 0x80;
@@ -256,10 +273,17 @@ where
                 } else {
                     block.copy_from_slice(chunk);
                 }
-                xor_into(&mut block, &current_key3);
-                encrypt_block(&self.cipher, &mut block);
-                xor_into(&mut block, &current_key3);
-                xor_into(&mut tt, &block);
+            } else {
+                block.copy_from_slice(chunk);
+            }
+
+            xor_into(&mut block, &current_key3);
+            encrypt_block(&self.cipher, &mut block);
+            xor_into(&mut block, &current_key3);
+            xor_into(&mut tt, &block);
+
+            if !is_last {
+                current_key3 = mult_by_two(&current_key3);
             }
         }
 
@@ -271,52 +295,64 @@ where
         tt.into()
     }
 
-    /// Returns a reference to the current tweak.
-    pub fn tweak(&self) -> &Block<C> {
+    /// Returns a reference to the current `T_star` value used directly as the tweak.
+    ///
+    /// This is the already-hashed value fed straight into the encryption/decryption
+    /// core; it is not further processed. If you have raw associated data, hash it
+    /// first with [`Eme2::hash_ad`] (or use [`Eme2::encrypt_with_ad`] /
+    /// [`Eme2::decrypt_with_ad`], which do so internally).
+    pub const fn t_star(&self) -> &Block<C> {
         &self.tweak
     }
 
-    /// Sets the current tweak.
-    pub fn set_tweak(&mut self, tweak: Block<C>) {
-        self.tweak = tweak;
+    /// Sets the current `T_star` value used directly as the tweak.
+    ///
+    /// `t_star` is used as-is, unlike [`KeyIvInit::new`] which hashes its `iv`
+    /// argument via [`Eme2::hash_ad`] first. To set a tweak from raw associated
+    /// data, pass it through [`Eme2::hash_ad`] before calling this method.
+    pub const fn set_t_star(&mut self, t_star: Block<C>) {
+        self.tweak = t_star;
     }
 
     /// Encrypts the `data` in-place using EME2 mode with pre-computed tweak.
     /// `data` must be at least 16 bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::DataTooShort`] if `data` is shorter than 16 bytes.
     pub fn encrypt(&self, data: &mut [u8]) -> Result<(), Error> {
-        let tweak_slice: &[u8; 16] = self
-            .tweak
-            .as_slice()
-            .try_into()
-            .expect("slice bounds match block size");
-        self.encrypt_core(tweak_slice, data)
+        let tweak_arr = block_to_array::<C>(&self.tweak);
+        self.encrypt_core(&tweak_arr, data)
     }
 
     /// Decrypts the `data` in-place using EME2 mode with pre-computed tweak.
     /// `data` must be at least 16 bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::DataTooShort`] if `data` is shorter than 16 bytes.
     pub fn decrypt(&self, data: &mut [u8]) -> Result<(), Error> {
-        let tweak_slice: &[u8; 16] = self
-            .tweak
-            .as_slice()
-            .try_into()
-            .expect("slice bounds match block size");
-        self.decrypt_core(tweak_slice, data)
+        let tweak_arr = block_to_array::<C>(&self.tweak);
+        self.decrypt_core(&tweak_arr, data)
     }
 
     /// Encrypts the `data` in-place using EME2 mode with arbitrary associated data.
     /// `data` must be at least 16 bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::DataTooShort`] if `data` is shorter than 16 bytes.
     pub fn encrypt_with_ad(&self, associated_data: &[u8], data: &mut [u8]) -> Result<(), Error> {
-        let t_star = self.hash_ad(associated_data);
-        let tweak_slice: &[u8; 16] = t_star
-            .as_slice()
-            .try_into()
-            .expect("slice bounds match block size");
-        let res = self.encrypt_core(tweak_slice, data);
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
+        let mut t_star = self.hash_ad(associated_data);
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
+        let mut tweak_arr = block_to_array::<C>(&t_star);
+        let res = self.encrypt_core(&tweak_arr, data);
 
         #[cfg(feature = "zeroize")]
         {
-            let mut t_star_mut = t_star;
-            t_star_mut.zeroize();
+            t_star.zeroize();
+            tweak_arr.zeroize();
         }
 
         res
@@ -324,18 +360,21 @@ where
 
     /// Decrypts the `data` in-place using EME2 mode with arbitrary associated data.
     /// `data` must be at least 16 bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::DataTooShort`] if `data` is shorter than 16 bytes.
     pub fn decrypt_with_ad(&self, associated_data: &[u8], data: &mut [u8]) -> Result<(), Error> {
-        let t_star = self.hash_ad(associated_data);
-        let tweak_slice: &[u8; 16] = t_star
-            .as_slice()
-            .try_into()
-            .expect("slice bounds match block size");
-        let res = self.decrypt_core(tweak_slice, data);
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
+        let mut t_star = self.hash_ad(associated_data);
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
+        let mut tweak_arr = block_to_array::<C>(&t_star);
+        let res = self.decrypt_core(&tweak_arr, data);
 
         #[cfg(feature = "zeroize")]
         {
-            let mut t_star_mut = t_star;
-            t_star_mut.zeroize();
+            t_star.zeroize();
+            tweak_arr.zeroize();
         }
 
         res
@@ -354,6 +393,34 @@ where
             m - 1
         };
 
+        let (mask_cipher_first, mask_delta_first, ccc_m, c_m) =
+            self.encrypt_pass1_and_mix(tweak_slice, data, len, m, last_full);
+        self.encrypt_pass2_and_3(
+            tweak_slice,
+            data,
+            len,
+            m,
+            last_full,
+            mask_cipher_first,
+            mask_delta_first,
+            ccc_m,
+            c_m,
+        );
+
+        Ok(())
+    }
+
+    /// PASS 1 (first ECB pass) and the intermediate mixing step of encryption.
+    /// Returns `(mask_cipher_first, mask_delta_first, ccc_m, c_m)` for
+    /// [`Self::encrypt_pass2_and_3`].
+    fn encrypt_pass1_and_mix(
+        &self,
+        tweak_slice: &[u8; 16],
+        data: &mut [u8],
+        len: usize,
+        m: usize,
+        last_full: usize,
+    ) -> ([u8; BLOCK_SIZE], [u8; BLOCK_SIZE], [u8; BLOCK_SIZE], [u8; BLOCK_SIZE]) {
         // PASS 1: data[i] = ppp_i
         let mut l_current = [0u8; BLOCK_SIZE];
         l_current.copy_from_slice(self.key2.as_slice());
@@ -388,20 +455,20 @@ where
         let mut ppp_0 = [0u8; BLOCK_SIZE];
         ppp_0.copy_from_slice(&data[0..BLOCK_SIZE]);
 
-        let mut mp_1 = [0u8; BLOCK_SIZE];
-        xor_blocks(&mut mp_1, &ppp_0, &sp);
-        xor_into(&mut mp_1, tweak_slice);
+        let mut mask_plain_first = [0u8; BLOCK_SIZE];
+        xor_blocks(&mut mask_plain_first, &ppp_0, &sp);
+        xor_into(&mut mask_plain_first, tweak_slice);
 
-        let mut mc_1;
+        let mut mask_cipher_first;
         let mut ccc_m = [0u8; BLOCK_SIZE];
         let mut c_m = [0u8; BLOCK_SIZE];
         let mut mm = [0u8; BLOCK_SIZE];
 
         if last_full < m {
-            mm.copy_from_slice(&mp_1);
+            mm.copy_from_slice(&mask_plain_first);
             encrypt_block(&self.cipher, &mut mm);
-            mc_1 = mm;
-            encrypt_block(&self.cipher, &mut mc_1);
+            mask_cipher_first = mm;
+            encrypt_block(&self.cipher, &mut mask_cipher_first);
 
             let rem = len % BLOCK_SIZE;
             for i in 0..rem {
@@ -410,15 +477,42 @@ where
             ccc_m[..rem].copy_from_slice(&c_m[..rem]);
             ccc_m[rem] = 0x80;
         } else {
-            mc_1 = mp_1;
-            encrypt_block(&self.cipher, &mut mc_1);
+            mask_cipher_first = mask_plain_first;
+            encrypt_block(&self.cipher, &mut mask_cipher_first);
         }
 
-        let mut m_1 = [0u8; BLOCK_SIZE];
-        xor_blocks(&mut m_1, &mp_1, &mc_1);
+        let mut mask_delta_first = [0u8; BLOCK_SIZE];
+        xor_blocks(&mut mask_delta_first, &mask_plain_first, &mask_cipher_first);
 
-        let mut current_m_j = m_1;
-        let mut current_m_k = m_1;
+        #[cfg(feature = "zeroize")]
+        {
+            l_current.zeroize();
+            ppp_m.zeroize();
+            sp.zeroize();
+            ppp_0.zeroize();
+            mask_plain_first.zeroize();
+            mm.zeroize();
+        }
+
+        (mask_cipher_first, mask_delta_first, ccc_m, c_m)
+    }
+
+    /// PASS 2 (masking chain) and PASS 3 (second ECB pass) of encryption.
+    #[allow(clippy::too_many_arguments)]
+    fn encrypt_pass2_and_3(
+        &self,
+        tweak_slice: &[u8; 16],
+        data: &mut [u8],
+        len: usize,
+        m: usize,
+        last_full: usize,
+        mask_cipher_first: [u8; BLOCK_SIZE],
+        mask_delta_first: [u8; BLOCK_SIZE],
+        ccc_m: [u8; BLOCK_SIZE],
+        c_m: [u8; BLOCK_SIZE],
+    ) {
+        let mut current_m_j = mask_delta_first;
+        let mut current_m_k = mask_delta_first;
 
         // PASS 2: data[i] = ccc_i
         for i in 1..last_full {
@@ -428,18 +522,18 @@ where
 
             let k = i & 127;
             if k == 0 {
-                let mut mp_j = [0u8; BLOCK_SIZE];
-                xor_blocks(&mut mp_j, &ppp_i, &m_1);
-                let mut mc_j = mp_j;
-                encrypt_block(&self.cipher, &mut mc_j);
-                xor_blocks(&mut current_m_j, &mp_j, &mc_j);
-                xor_blocks(&mut ccc_i, &mc_j, &m_1);
+                let mut mask_plain_block = [0u8; BLOCK_SIZE];
+                xor_blocks(&mut mask_plain_block, &ppp_i, &mask_delta_first);
+                let mut mask_cipher_block = mask_plain_block;
+                encrypt_block(&self.cipher, &mut mask_cipher_block);
+                xor_blocks(&mut current_m_j, &mask_plain_block, &mask_cipher_block);
+                xor_blocks(&mut ccc_i, &mask_cipher_block, &mask_delta_first);
                 current_m_k = current_m_j;
 
                 #[cfg(feature = "zeroize")]
                 {
-                    mp_j.zeroize();
-                    mc_j.zeroize();
+                    mask_plain_block.zeroize();
+                    mask_cipher_block.zeroize();
                 }
             } else {
                 current_m_k = mult_by_two(&current_m_k);
@@ -459,11 +553,12 @@ where
         }
 
         let mut ccc_0 = [0u8; BLOCK_SIZE];
-        xor_blocks(&mut ccc_0, &mc_1, &sc);
+        xor_blocks(&mut ccc_0, &mask_cipher_first, &sc);
         xor_into(&mut ccc_0, tweak_slice);
         data[0..BLOCK_SIZE].copy_from_slice(&ccc_0);
 
         // PASS 3: data[i] = ciphertext
+        let mut l_current = [0u8; BLOCK_SIZE];
         l_current.copy_from_slice(self.key2.as_slice());
         for i in 0..last_full {
             let mut cc_i = [0u8; BLOCK_SIZE];
@@ -482,23 +577,20 @@ where
 
         #[cfg(feature = "zeroize")]
         {
-            l_current.zeroize();
-            ppp_m.zeroize();
-            sp.zeroize();
-            ppp_0.zeroize();
-            mp_1.zeroize();
-            mc_1.zeroize();
+            let mut mask_cipher_first = mask_cipher_first;
+            let mut mask_delta_first = mask_delta_first;
+            let mut ccc_m = ccc_m;
+            let mut c_m = c_m;
+            mask_cipher_first.zeroize();
             ccc_m.zeroize();
             c_m.zeroize();
-            m_1.zeroize();
+            mask_delta_first.zeroize();
             current_m_j.zeroize();
             current_m_k.zeroize();
             sc.zeroize();
             ccc_0.zeroize();
-            mm.zeroize();
+            l_current.zeroize();
         }
-
-        Ok(())
     }
 
     fn decrypt_core(&self, tweak_slice: &[u8; 16], data: &mut [u8]) -> Result<(), Error> {
@@ -514,6 +606,34 @@ where
             m - 1
         };
 
+        let (mask_plain_first, mask_delta_first, ppp_m, p_m) =
+            self.decrypt_pass1_and_mix(tweak_slice, data, len, m, last_full);
+        self.decrypt_pass2_and_3(
+            tweak_slice,
+            data,
+            len,
+            m,
+            last_full,
+            mask_plain_first,
+            mask_delta_first,
+            ppp_m,
+            p_m,
+        );
+
+        Ok(())
+    }
+
+    /// PASS 1 (first ECB pass) and the intermediate mixing step of decryption.
+    /// Returns `(mask_plain_first, mask_delta_first, ppp_m, p_m)` for
+    /// [`Self::decrypt_pass2_and_3`].
+    fn decrypt_pass1_and_mix(
+        &self,
+        tweak_slice: &[u8; 16],
+        data: &mut [u8],
+        len: usize,
+        m: usize,
+        last_full: usize,
+    ) -> ([u8; BLOCK_SIZE], [u8; BLOCK_SIZE], [u8; BLOCK_SIZE], [u8; BLOCK_SIZE]) {
         let mut l_current = [0u8; BLOCK_SIZE];
         l_current.copy_from_slice(self.key2.as_slice());
 
@@ -548,20 +668,20 @@ where
         let mut ccc_0 = [0u8; BLOCK_SIZE];
         ccc_0.copy_from_slice(&data[0..BLOCK_SIZE]);
 
-        let mut mc_1 = [0u8; BLOCK_SIZE];
-        xor_blocks(&mut mc_1, &ccc_0, &sc);
-        xor_into(&mut mc_1, tweak_slice);
+        let mut mask_cipher_first = [0u8; BLOCK_SIZE];
+        xor_blocks(&mut mask_cipher_first, &ccc_0, &sc);
+        xor_into(&mut mask_cipher_first, tweak_slice);
 
-        let mut mp_1;
+        let mut mask_plain_first;
         let mut ppp_m = [0u8; BLOCK_SIZE];
         let mut p_m = [0u8; BLOCK_SIZE];
         let mut mm = [0u8; BLOCK_SIZE];
 
         if last_full < m {
-            mm.copy_from_slice(&mc_1);
+            mm.copy_from_slice(&mask_cipher_first);
             decrypt_block(&self.cipher, &mut mm);
-            mp_1 = mm;
-            decrypt_block(&self.cipher, &mut mp_1);
+            mask_plain_first = mm;
+            decrypt_block(&self.cipher, &mut mask_plain_first);
 
             let rem = len % BLOCK_SIZE;
             for i in 0..rem {
@@ -570,15 +690,42 @@ where
             ppp_m[..rem].copy_from_slice(&p_m[..rem]);
             ppp_m[rem] = 0x80;
         } else {
-            mp_1 = mc_1;
-            decrypt_block(&self.cipher, &mut mp_1);
+            mask_plain_first = mask_cipher_first;
+            decrypt_block(&self.cipher, &mut mask_plain_first);
         }
 
-        let mut m_1 = [0u8; BLOCK_SIZE];
-        xor_blocks(&mut m_1, &mp_1, &mc_1);
+        let mut mask_delta_first = [0u8; BLOCK_SIZE];
+        xor_blocks(&mut mask_delta_first, &mask_plain_first, &mask_cipher_first);
 
-        let mut current_m_j = m_1;
-        let mut current_m_k = m_1;
+        #[cfg(feature = "zeroize")]
+        {
+            l_current.zeroize();
+            ccc_m.zeroize();
+            sc.zeroize();
+            ccc_0.zeroize();
+            mask_cipher_first.zeroize();
+            mm.zeroize();
+        }
+
+        (mask_plain_first, mask_delta_first, ppp_m, p_m)
+    }
+
+    /// PASS 2 (masking chain) and PASS 3 (second ECB pass) of decryption.
+    #[allow(clippy::too_many_arguments)]
+    fn decrypt_pass2_and_3(
+        &self,
+        tweak_slice: &[u8; 16],
+        data: &mut [u8],
+        len: usize,
+        m: usize,
+        last_full: usize,
+        mask_plain_first: [u8; BLOCK_SIZE],
+        mask_delta_first: [u8; BLOCK_SIZE],
+        ppp_m: [u8; BLOCK_SIZE],
+        p_m: [u8; BLOCK_SIZE],
+    ) {
+        let mut current_m_j = mask_delta_first;
+        let mut current_m_k = mask_delta_first;
 
         // PASS 2: data[i] = ppp_i
         for i in 1..last_full {
@@ -588,18 +735,18 @@ where
 
             let k = i & 127;
             if k == 0 {
-                let mut mc_j = [0u8; BLOCK_SIZE];
-                xor_blocks(&mut mc_j, &ccc_i, &m_1);
-                let mut mp_j = mc_j;
-                decrypt_block(&self.cipher, &mut mp_j);
-                xor_blocks(&mut current_m_j, &mp_j, &mc_j);
-                xor_blocks(&mut ppp_i, &mp_j, &m_1);
+                let mut mask_cipher_block = [0u8; BLOCK_SIZE];
+                xor_blocks(&mut mask_cipher_block, &ccc_i, &mask_delta_first);
+                let mut mask_plain_block = mask_cipher_block;
+                decrypt_block(&self.cipher, &mut mask_plain_block);
+                xor_blocks(&mut current_m_j, &mask_plain_block, &mask_cipher_block);
+                xor_blocks(&mut ppp_i, &mask_plain_block, &mask_delta_first);
                 current_m_k = current_m_j;
 
                 #[cfg(feature = "zeroize")]
                 {
-                    mc_j.zeroize();
-                    mp_j.zeroize();
+                    mask_cipher_block.zeroize();
+                    mask_plain_block.zeroize();
                 }
             } else {
                 current_m_k = mult_by_two(&current_m_k);
@@ -619,11 +766,12 @@ where
         }
 
         let mut ppp_0 = [0u8; BLOCK_SIZE];
-        xor_blocks(&mut ppp_0, &mp_1, &sp);
+        xor_blocks(&mut ppp_0, &mask_plain_first, &sp);
         xor_into(&mut ppp_0, tweak_slice);
         data[0..BLOCK_SIZE].copy_from_slice(&ppp_0);
 
         // PASS 3: data[i] = plaintext
+        let mut l_current = [0u8; BLOCK_SIZE];
         l_current.copy_from_slice(self.key2.as_slice());
         for i in 0..last_full {
             let mut pp_i = [0u8; BLOCK_SIZE];
@@ -642,22 +790,19 @@ where
 
         #[cfg(feature = "zeroize")]
         {
-            l_current.zeroize();
-            ccc_m.zeroize();
-            sc.zeroize();
-            ccc_0.zeroize();
-            mc_1.zeroize();
-            mp_1.zeroize();
+            let mut mask_plain_first = mask_plain_first;
+            let mut mask_delta_first = mask_delta_first;
+            let mut ppp_m = ppp_m;
+            let mut p_m = p_m;
+            mask_plain_first.zeroize();
             ppp_m.zeroize();
             p_m.zeroize();
-            m_1.zeroize();
+            mask_delta_first.zeroize();
             current_m_j.zeroize();
             current_m_k.zeroize();
             sp.zeroize();
             ppp_0.zeroize();
-            mm.zeroize();
+            l_current.zeroize();
         }
-
-        Ok(())
     }
 }

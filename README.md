@@ -13,12 +13,15 @@ Mode functionality is accessed using traits from the re-exported [`cipher`][ciph
 This crate implements **IEEE Std 1619.2 EME2-AES**, which is the original academic **EME\***
 specification instantiated with a 128-bit block cipher and a concrete key schedule (one master
 key split into Key1/Key2/Key3) in place of EME*'s independent masks L and R. The two specs
-describe the same algorithm, so there is a single implementation ([`Eme2::hash_ad`],
-`encrypt_with_ad`, `decrypt_with_ad`); the `_eme2`/`_emestar`-suffixed method names are kept
-as aliases only so callers can cite whichever spec they care about.
+describe the same algorithm and share a single implementation here (`hash_ad`, `encrypt_with_ad`,
+`decrypt_with_ad`, etc. — there are no separate `_eme2`/`_emestar`-suffixed methods). Note that
+the two documents disagree on byte order for the underlying GF(2^128) doubling (IEEE's
+`Mult-by-alpha` is little-endian; EME*'s `2L` is defined msb-first), so EME* and EME2-AES
+ciphertexts are not byte-for-byte interchangeable even though the algorithm is identical. This
+crate follows the IEEE convention throughout.
 
 ### Reference Documents
-*   **EME2 (Standard):** [IEEE Std 1619.2-2008: IEEE Standard for Wide-Block Encryption for Shared Storage Media][EME2-IEEE] (located at `docs/eme2-ieee.pdf`)
+*   **EME2 (Standard):** [IEEE Std 1619.2-2010: IEEE Standard for Wide-Block Encryption for Shared Storage Media][EME2-IEEE] (located at `docs/eme2-ieee.pdf`, which is an unpublished draft — verify against the published standard before relying on it for interop)
 *   **EME\* (Academic Paper):** ["EME*: extending EME to handle arbitrary-length messages with associated data" (Shai Halevi, 2004)][EME-Paper] (located at `docs/2004-125.pdf`)
 
 ## Cipher Compatibility

@@ -83,8 +83,7 @@ fn test_sprp_avalanche_effect() {
     let diff_count = buf1.iter().zip(buf2.iter()).filter(|(a, b)| a != b).count();
     assert!(
         diff_count > plaintext.len() / 2,
-        "SPRP property failed, diff_count: {}",
-        diff_count
+        "SPRP property failed, diff_count: {diff_count}"
     );
 }
 
@@ -97,7 +96,7 @@ fn test_tweak_separation() {
     let plaintext = vec![0xAB; 64];
 
     let mut buf1 = plaintext.clone();
-    let mut buf2 = plaintext.clone();
+    let mut buf2 = plaintext;
 
     let cipher1 = Aes256Eme2::new(&key.into(), &tweak1.into());
     let cipher2 = Aes256Eme2::new(&key.into(), &tweak2.into());
