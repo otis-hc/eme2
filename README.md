@@ -10,56 +10,94 @@ Mode functionality is accessed using traits from the re-exported [`cipher`][ciph
 
 ## ⚠️ Security Warning: Hazmat!
 
-This crate does not ensure ciphertexts are authentic! Thus ciphertext integrity is not verified, which can lead to serious vulnerabilities. It is highly recommended to use EME2 in combination with a strong MAC to provide robust authenticated encryption.
+EME2 does not authenticate: a modified ciphertext decrypts to random-looking plaintext
+instead of an error. Combine it with a MAC when integrity matters.
+
+EME2 is deterministic: equal plaintexts under equal key and associated data give equal
+ciphertexts. IEEE Std 1619.2 therefore requires distinct associated data (e.g. the sector
+number) for distinct data units.
 
 ## Standards and Specifications
 
-This crate implements **IEEE Std 1619.2 EME2-AES**, which is the original academic **EME\***
-specification instantiated with a 128-bit block cipher and a concrete key schedule (one master
-key split into Key1/Key2/Key3) in place of EME*'s independent masks L and R. The two specs
-describe the same algorithm and share a single implementation here (`hash_ad`, `encrypt_with_ad`,
-`decrypt_with_ad`, etc. — there are no separate `_eme2`/`_emestar`-suffixed methods). Note that
-the two documents disagree on byte order for the underlying GF(2^128) doubling (IEEE's
-`Mult-by-alpha` is little-endian; EME*'s `2L` is defined msb-first), so EME* and EME2-AES
-ciphertexts are not byte-for-byte interchangeable even though the algorithm is identical. This
-crate follows the IEEE convention throughout.
+This crate implements **IEEE Std 1619.2 EME2-AES**, which is the **EME\*** mode of Halevi
+instantiated with a 128-bit block cipher. It is generic over any block cipher from the
+`cipher` crate.
 
-### Reference Documents
-*   **EME2 (Standard):** [IEEE Std 1619.2-2010: IEEE Standard for Wide-Block Encryption for Shared Storage Media][EME2-IEEE] (located at `docs/eme2-ieee.pdf`, which is an unpublished draft — verify against the published standard before relying on it for interop)
-*   **EME\* (Academic Paper):** ["EME*: extending EME to handle arbitrary-length messages with associated data" (Shai Halevi, 2004)][EME-Paper] (located at `docs/2004-125.pdf`)
+The two documents describe the same algorithm but differ in encoding. IEEE's `mult-by-alpha`
+is little-endian, while EME*'s `2L` is msb-first. The key schedule differs too. This crate
+follows IEEE Std 1619.2 throughout.
+
+### Key layout
+
+The key is `K_AD | K_ECB | K_cipher`, as in the published standard:
+
+* `K_AD` and `K_ECB` are two block-sized mask keys.
+* `K_cipher` is the key of the inner block cipher, placed last.
+
+EME2-AES-128 therefore takes a 48-byte key and EME2-AES-256 a 64-byte key.
+
+### Reference documents
+
+* **EME2 (standard):** [IEEE Std 1619.2-2025: IEEE Standard for Wide-Block Encryption for Shared Storage Media][EME2-IEEE].
+  The repository copy at `docs/eme2-ieee.pdf` is an **older pre-publication draft**. It
+  places the AES key *first* in the key, so do not use it as an interop reference. It is
+  not included in the published crate.
+* **EME\* (paper):** ["EME*: extending EME to handle arbitrary-length messages with associated data" (Shai Halevi, 2004)][EME-Paper],
+  with a copy at `docs/2004-125.pdf`.
+
+### Verification
+
+The official test vectors (Annex C of the standard) are not freely available. Instead:
+
+* `tests/kat/vectors.txt` holds known answers for EME2-AES-128 and EME2-AES-256. They come
+  from `tools/eme2_oracle.py`, an independent line-by-line transcription of the
+  [reference C code by Halevi and Finney][eme2-ref].
+* `tools/eme2_ref_check.c` checks every vector against that unmodified C code, in both
+  directions.
+* The vectors cover:
+  * one block and partial last blocks;
+  * 0 to 64 bytes of associated data;
+  * both sides of the mask restarts at blocks 129 and 257.
 
 ## Cipher Compatibility
 
-**By default, this crate ONLY supports block ciphers with a 16-byte (128-bit) block size.**
+By default, only block ciphers with a **16-byte (128-bit) block size** are accepted. The
+`EmePoly` bound rejects any other block size at compile time.
 
-EME2 mathematically requires a 128-bit polynomial for its internal tweak processing. Ciphers with larger block sizes (such as `Threefish256`, `Threefish512`, or `Threefish1024`) are structurally incompatible with the default `Eme2<C>` and are safely rejected at compile time by the crate's generic trait bounds (`BlockSizeUser<BlockSize = U16>`).
-
-The implementation is explictly tested against standard 128-bit block ciphers to guarantee compatibility across the ecosystem:
-*   `aes-128`
-*   `aes-256`
-*   `serpent`
+The implementation is tested with:
+* `aes` (AES-128, AES-256)
+* `serpent`
 
 ### `extended` feature: 256/512/1024-bit blocks
 
-The `extended` feature adds `eme2::extended::Eme2<C>`, a generalized version of the same
-algorithm that accepts any block cipher with a matching `EmePoly` implementation — currently
-128-, 256-, 512-, and 1024-bit blocks (e.g. `Threefish256`/`512`/`1024`). For 128-bit ciphers it
-produces byte-identical output to the base `Eme2<C>` (verified by test).
+The `extended` feature lets the same `Eme2<C>` accept 256-, 512- and 1024-bit block ciphers,
+such as `Threefish256`, `Threefish512` and `Threefish1024`. It follows EME* for a general
+block size `n`:
+
+* arithmetic in GF(2^n);
+* a fresh mask every `n` blocks.
+
+| n    | Reduction polynomial               |
+|------|------------------------------------|
+| 128  | x^128 + x^7 + x^2 + x + 1 (IEEE)   |
+| 256  | x^256 + x^10 + x^5 + x^2 + 1       |
+| 512  | x^512 + x^8 + x^5 + x^2 + 1        |
+| 1024 | x^1024 + x^23 + x^22 + x^9 + 1     |
+
+Each polynomial is the lexicographically first primitive pentanomial, which is the rule EME*
+prescribes. `tools/check_poly.py` verifies that each one is irreducible and primitive. It
+uses the complete factorizations of `2^n − 1`, which are known for these `n` because the
+Fermat numbers F0–F9 are fully factored.
 
 > [!WARNING]
-> **This goes beyond IEEE Std 1619.2, which only defines EME2-AES for 128-bit blocks.** The
-> 256/512/1024-bit GF(2^n) moduli are not from any published standard. Each one has been
-> verified **irreducible** over GF(2) (so the field arithmetic itself is sound), but EME*'s
-> security proof also requires the doubling element to be **primitive** — order exactly
-> `2^n − 1` — which is what the IEEE 128-bit polynomial was specifically chosen for. Primitivity
-> for the larger moduli is **not independently verified**: it requires the complete prime
-> factorization of `2^n − 1`, which for n = 1024 is not public knowledge. Treat block sizes above
-> 128 bits as experimental until this is established or the constants are replaced with a
-> citable reference. See the `eme2::extended` module docs for details.
+> **This goes beyond IEEE Std 1619.2, which only defines 128-bit blocks.** EME*'s proof is
+> stated for any `n`, but it has not been reviewed for these instantiations, and no
+> third-party test vectors exist for them. Treat these block sizes as experimental.
 
 ## Migrating from Stream Ciphers (e.g., CTR Mode)
 
-Because `eme2` strictly implements RustCrypto's `KeyIvInit` traits, instantiating the cipher is a 1:1 drop-in replacement for stream ciphers like `ctr`:
+Because `eme2` implements RustCrypto's `KeyIvInit` trait, you create the cipher the same way
+as a stream cipher like `ctr`. The IV is treated as associated data:
 
 ```rust,ignore
 // CTR Mode Initialization
@@ -69,7 +107,10 @@ let cipher = Ctr128BE::<Aes128>::new(&key.into(), &nonce.into());
 let cipher = Eme2::<Aes128>::new(&key.into(), &tweak.into());
 ```
 
-However, **execution differs**. Stream ciphers use the `StreamCipher` trait because their encryption and decryption processes are mathematically identical (XORing a keystream). EME2 is a **Wide-Block Cipher**, meaning its encryption and decryption passes are mathematically asymmetric. Therefore, it does not implement `StreamCipher` and instead exposes explicit `.encrypt()` and `.decrypt()` methods:
+However, **execution differs**. A stream cipher encrypts and decrypts with the same
+operation, so it uses the `StreamCipher` trait. EME2 is a wide-block cipher whose two
+directions are different operations. It therefore exposes explicit `.encrypt()` and
+`.decrypt()` methods instead:
 
 ```rust,ignore
 // Stream Ciphers (CTR)
@@ -91,11 +132,11 @@ use eme2::Eme2;
 
 type Aes256Eme2 = Eme2<Aes256>;
 
-let key = [0x42; 64]; // Partitioned internally into Key1, Key2, and Key3
+let key = [0x42; 64]; // K_AD | K_ECB | AES-256 key
 let tweak = [0x11; 16];
 let mut data = vec![0u8; 64];
 
-// Initialization using KeyIvInit trait (hashes the tweak via `Eme2::hash_ad`)
+// The tweak is hashed as associated data, see `Eme2::hash_ad`.
 let cipher = Aes256Eme2::new(&key.into(), &tweak.into());
 
 cipher.encrypt(&mut data).expect("encryption succeeded");
@@ -114,7 +155,7 @@ type Aes256Eme2 = Eme2<Aes256>;
 let key = [0x42; 64];
 let mut data = vec![0u8; 64];
 
-let cipher = <Aes256Eme2 as cipher::KeyInit>::new(&key.into());
+let cipher = <Aes256Eme2 as KeyInit>::new(&key.into());
 
 let associated_data = b"associated data";
 cipher.encrypt_with_ad(associated_data, &mut data).expect("encryption succeeded");
@@ -141,10 +182,11 @@ dual licensed as above, without any additional terms or conditions.
 [docs-image]: https://docs.rs/eme2/badge.svg
 [docs-link]: https://docs.rs/eme2/
 [license-image]: https://img.shields.io/badge/license-Apache2.0/MIT-blue.svg
-[rustc-image]: https://img.shields.io/badge/rustc-1.87+-blue.svg
+[rustc-image]: https://img.shields.io/badge/rustc-1.89+-blue.svg
 
 [//]: # (general links)
 
-[EME2-IEEE]: https://ieeexplore.ieee.org/servlet/opac?punumber=11277321
+[EME2-IEEE]: https://standards.ieee.org/ieee/1619.2/11949/
 [EME-Paper]: https://eprint.iacr.org/2004/125.pdf
+[eme2-ref]: https://github.com/rfjakob/crypto1619
 [cipher-doc]: https://docs.rs/cipher/

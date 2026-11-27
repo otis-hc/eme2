@@ -1,8 +1,8 @@
 [package]
 name = "eme2"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
-rust-version = "1.87"
+rust-version = "1.89"
 authors = ["Hacer-Bark <hacer.bark@proton.me>"]
 readme = "README.md"
 license = "MIT OR Apache-2.0"
@@ -11,6 +11,7 @@ repository = "https://tee-git.com/hacer-bark/eme2"
 documentation = "https://docs.rs/eme2"
 keywords = ["crypto", "block-mode", "wide-block", "ciphers", "eme2"]
 categories = ["cryptography", "no-std"]
+exclude = ["docs/"]
 
 [dependencies]
 cipher = "0.5"
@@ -22,6 +23,7 @@ cipher = { version = "0.5", features = ["dev"] }
 aes = "0.9"
 serpent = "0.6"
 threefish = "0.6"
+rand = "0.10"
 
 [features]
 zeroize = ["cipher/zeroize", "dep:zeroize"]
@@ -53,3 +55,7 @@ as_conversions = "deny"
 [lints.rustdoc]
 all = "deny"
 broken_intra_doc_links = "deny"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
