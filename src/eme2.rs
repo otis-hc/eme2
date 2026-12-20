@@ -51,8 +51,9 @@ type Eme2KeySize<C> = Sum<
 /// `C` must have a 128-bit block, unless the `extended` feature is enabled
 /// (see the [crate docs](crate#extended-feature)).
 ///
-/// With the `zeroize` feature, `K_AD`, `K_ECB`, the current `T_star` and all
-/// per-call intermediates are wiped. The key schedule of `C` is wiped only if
+/// The `zeroize` feature wipes `K_AD`, `K_ECB` and the current `T_star` on drop.
+/// It also wipes selected temporary buffers before returning. Compiler-generated
+/// copies may remain. The key schedule of `C` is wiped only if
 /// `C` itself zeroizes on drop (e.g. `aes` with its own `zeroize` feature).
 #[derive(Clone)]
 #[cfg_attr(feature = "zeroize", derive(ZeroizeOnDrop))]

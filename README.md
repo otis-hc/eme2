@@ -96,29 +96,25 @@ Fermat numbers F0–F9 are fully factored.
 
 ## Migrating from Stream Ciphers (e.g., CTR Mode)
 
-Because `eme2` implements RustCrypto's `KeyIvInit` trait, you create the cipher the same way
-as a stream cipher like `ctr`. The IV is treated as associated data:
+AES-128-CTR and EME2-AES-128 both use RustCrypto's `KeyIvInit` trait.
+AES-128-CTR takes a 16-byte key. For EME2-AES-128, generate a fresh 48-byte key
+(`K_AD | K_ECB | K_cipher`). EME2 hashes the IV as associated data.
 
-```rust,ignore
-// CTR Mode Initialization
-let cipher = Ctr128BE::<Aes128>::new(&key.into(), &nonce.into());
+Replace `apply_keystream` with separate `encrypt` and `decrypt` calls. Pass the
+entire data unit to each call, with a minimum length of one block (16 bytes).
 
-// EME2 Mode Initialization
-let cipher = Eme2::<Aes128>::new(&key.into(), &tweak.into());
-```
+```rust
+use aes::Aes128;
+use eme2::{Eme2, cipher::KeyIvInit};
 
-However, **execution differs**. A stream cipher encrypts and decrypts with the same
-operation, so it uses the `StreamCipher` trait. EME2 is a wide-block cipher whose two
-directions are different operations. It therefore exposes explicit `.encrypt()` and
-`.decrypt()` methods instead:
+let key: [u8; 48] = rand::random();
+let sector = 7_u128.to_le_bytes();
+let cipher = Eme2::<Aes128>::new(&key.into(), &sector.into());
 
-```rust,ignore
-// Stream Ciphers (CTR)
-cipher.apply_keystream(&mut data); // Handles both encryption and decryption
-
-// Wide-Block Ciphers (EME2)
-cipher.encrypt(&mut data).expect("encryption succeeded");
-cipher.decrypt(&mut data).expect("decryption succeeded");
+let mut data = [0u8; 512];
+cipher.encrypt(&mut data).unwrap();
+cipher.decrypt(&mut data).unwrap();
+assert_eq!(data, [0u8; 512]);
 ```
 
 ## Usage Examples

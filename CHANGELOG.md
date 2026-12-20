@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Clarified which buffers the `zeroize` feature wipes.
+- Corrected the AES-128-CTR migration example to use a separate 48-byte EME2 key
+  and enabled doctesting for it.
+
 ## [0.4.0]
 
 ### Fixed

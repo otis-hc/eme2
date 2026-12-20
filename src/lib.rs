@@ -44,10 +44,9 @@
 //!
 //! ### Encryption with a block-sized tweak
 //!
-//! [`KeyIvInit`](cipher::KeyIvInit) treats the IV as associated data, so it
-//! is a drop-in for code written against stream ciphers such as `ctr`. Unlike
-//! a stream cipher, EME2 encryption and decryption differ, hence the explicit
-//! [`Eme2::encrypt`] and [`Eme2::decrypt`] instead of `apply_keystream`.
+//! [`KeyIvInit`](cipher::KeyIvInit) treats the IV as associated data.
+//! EME2-AES-128 takes a 48-byte key. Use [`Eme2::encrypt`] and
+//! [`Eme2::decrypt`] on the entire data unit.
 //!
 //! ```
 //! use eme2::{Eme2, cipher::KeyIvInit};
