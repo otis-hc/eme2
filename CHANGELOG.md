@@ -1,9 +1,12 @@
 # Changelog
 
-All notable changes to this project are documented in this file.
+All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Pre-1.0, a minor bump (`0.x`) is where breaking changes land; patch releases stay
+compatible.
 
 ## [Unreleased]
 
@@ -12,7 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Corrected the AES-128-CTR migration example to use a separate 48-byte EME2 key
   and enabled doctesting for it.
 
-## [0.4.0]
+### Changed
+- The README uses the standard license wording. The license itself is unchanged.
+
+## [0.4.0] - 2026-11-27
 
 ### Fixed
 - **Breaking (ciphertexts):** the key is now split as `K_AD | K_ECB | K_cipher`, as in the
@@ -52,3 +58,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - agreement between the tweak entry points.
 - `tools/check_poly.py`, which verifies that every reduction polynomial is irreducible,
   primitive and the one EME* prescribes.
+
+[0.4.0]: https://crates.io/crates/eme2/0.4.0
